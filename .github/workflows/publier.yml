@@ -1,0 +1,42 @@
+name: Publier le flux des decks
+
+on:
+  schedule:
+    - cron: "17 5,17 * * *"   # deux fois par jour (heure UTC)
+  workflow_dispatch:          # bouton de lancement manuel
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Maintenir la planification
+        run: |
+          age=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          if [ "$age" -ge 50 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Maintien de la planification"
+            git push
+          fi
+      - name: Générer le flux
+        run: |
+          mkdir site
+          python3 -c "import ygo_tournois_rss as y; y.SORTIE='site/ygo_tournois.xml'; y.main()"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deploiement
+        uses: actions/deploy-pages@v4
